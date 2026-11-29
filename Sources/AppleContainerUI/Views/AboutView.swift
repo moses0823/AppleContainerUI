@@ -3,6 +3,7 @@ import SwiftUI
 
 struct AboutView: View {
     private let repositoryURL = URL(string: "https://github.com/moses0823/AppleContainerUI")!
+    private let issueURL = URL(string: "https://github.com/moses0823/AppleContainerUI/issues/new")!
 
     private var appName: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
@@ -51,6 +52,21 @@ struct AboutView: View {
                                     )
                                     .lineLimit(1)
                                     .truncationMode(.middle)
+                                }
+                            )
+                        }
+
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Bug Reports & Suggestions")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Link(
+                                destination: issueURL,
+                                label: {
+                                    Label(
+                                        "Report a bug or suggest an idea",
+                                        systemImage: "bubble.left.and.bubble.right"
+                                    )
                                 }
                             )
                         }

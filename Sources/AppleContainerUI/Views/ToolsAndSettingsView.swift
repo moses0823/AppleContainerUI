@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct LogsView: View {
-    let runtime: ContainerRuntime
+    @ObservedObject var runtime: ContainerRuntime
     @State private var selectedContainer = ""
     @State private var logText = ""
 
@@ -41,7 +41,9 @@ struct LogsView: View {
     private func loadLogs() {
         guard !selectedContainer.isEmpty,
               let container = runtime.containers.first(where: { $0.id == selectedContainer }) else {
-            logText = runtime.execute(["system", "logs", "-n", "200"])
+            Task {
+                logText = await runtime.execute(["system", "logs", "--last", "10m"])
+            }
             return
         }
         Task {
@@ -51,44 +53,168 @@ struct LogsView: View {
 }
 
 struct TerminalView: View {
-    let runtime: ContainerRuntime
+    @ObservedObject var runtime: ContainerRuntime
+    enum TerminalMode: String, CaseIterable, Identifiable {
+        case host = "Host Terminal"
+        case container = "Container Terminal"
+        var id: String { rawValue }
+    }
+
+    @State private var mode: TerminalMode = .host
     @State private var command = ""
+    @State private var commandHistory: [String] = []
+    @State private var historyIndex: Int?
+    @State private var historyDraft = ""
+    @State private var selectedContainer = ""
     @State private var output = [
-        "Type a container command without the \"container\" prefix",
-        "Example: list --all",
+        "$ container list --all",
         ""
     ]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             PageHeader(title: "Terminal", subtitle: "Command line interface.") {
-                Button { } label: { Label("New Session", systemImage: "plus") }
-                    .buttonStyle(.bordered)
+                Picker("", selection: $mode) {
+                    ForEach(TerminalMode.allCases) { item in
+                        Text(item.rawValue).tag(item)
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .frame(width: 270)
             }
-            TerminalTextView(lines: output, minHeight: 420)
-            HStack {
-                Text("$ container")
-                    .font(.system(.caption, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                TextField("list --all", text: $command)
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit(runCommand)
-                Button("Run", action: runCommand)
-                    .buttonStyle(.borderedProminent)
+
+            GlassCard(padding: 0) {
+                VStack(spacing: 0) {
+                    if mode == .container {
+                        HStack(spacing: 10) {
+                            Text("Container")
+                                .font(.caption.weight(.semibold))
+                            Picker("Container", selection: $selectedContainer) {
+                                Text("Select a container").tag("")
+                                ForEach(runtime.containers.filter(\.isRunning)) { container in
+                                    Text(container.name).tag(container.id)
+                                }
+                            }
+                            .labelsHidden()
+                            .frame(width: 220)
+                            Spacer()
+                            Text(selectedContainer.isEmpty ? "Not connected" : "Connected")
+                                .font(.caption)
+                                .foregroundStyle(selectedContainer.isEmpty ? Color.secondary : Color.green)
+                        }
+                        .padding(.horizontal, 14)
+                        .frame(height: 48)
+                        .overlay(Rectangle().fill(Color.primary.opacity(0.08)).frame(height: 1), alignment: .bottom)
+                    }
+
+                    ScrollViewReader { proxy in
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 8) {
+                                ForEach(Array(output.enumerated()), id: \.offset) { _, line in
+                                    Text(line)
+                                        .font(.system(.caption, design: .monospaced))
+                                        .foregroundStyle(line.hasPrefix("$") ? .cyan : .secondary)
+                                        .textSelection(.enabled)
+                                }
+                                Text("").id("terminal-bottom")
+                            }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                            .padding(18)
+                        }
+                        .frame(maxHeight: .infinity)
+                        .onChange(of: output.count) { _ in
+                            proxy.scrollTo("terminal-bottom", anchor: .bottom)
+                        }
+                    }
+                    .background(Color(nsColor: .textBackgroundColor).opacity(0.28))
+
+                    HStack(spacing: 8) {
+                        Text(prompt)
+                            .foregroundStyle(.green)
+                            .font(.system(.caption, design: .monospaced))
+                        TerminalCommandField(
+                            text: $command,
+                            placeholder: mode == .host ? "list --all" : "ls -la",
+                            onSubmit: runCommand,
+                            onHistoryUp: moveHistoryUp,
+                            onHistoryDown: moveHistoryDown
+                        )
+                        .frame(height: 24)
+                    }
+                    .padding(.horizontal, 14)
+                    .frame(height: 44)
+                    .background(.ultraThinMaterial)
+                    .overlay(Rectangle().fill(Color.primary.opacity(0.10)).frame(height: 1), alignment: .top)
+                }
             }
+            .frame(maxHeight: .infinity)
         }
         .padding(28)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     private func runCommand() {
+        Task { await executeCommand() }
+    }
+
+    private func executeCommand() async {
         let trimmed = command.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        let arguments = trimmed.split(whereSeparator: \.isWhitespace).map(String.init)
-        output.append("$ container " + trimmed)
-        let result = runtime.execute(arguments)
+        output.append(prompt + " " + trimmed)
+        if commandHistory.last != trimmed {
+            commandHistory.append(trimmed)
+        }
+        historyIndex = nil
+        historyDraft = ""
+
+        let result: String
+        if mode == .container {
+            guard !selectedContainer.isEmpty else {
+                result = "Select a running container first."
+                output.append(result)
+                command = ""
+                return
+            }
+            let arguments = trimmed.split(whereSeparator: \.isWhitespace).map(String.init)
+            result = await runtime.executeInContainer(selectedContainer, arguments: arguments)
+        } else {
+            let arguments = trimmed.split(whereSeparator: \.isWhitespace).map(String.init)
+            result = await runtime.execute(arguments)
+        }
         output.append(contentsOf: result.isEmpty ? [""] : result.components(separatedBy: .newlines))
         command = ""
         Task { await runtime.refresh() }
+    }
+
+    private func moveHistoryUp() {
+        guard !commandHistory.isEmpty else { return }
+        if let historyIndex {
+            self.historyIndex = max(0, historyIndex - 1)
+        } else {
+            historyDraft = command
+            historyIndex = commandHistory.count - 1
+        }
+        command = commandHistory[historyIndex ?? 0]
+    }
+
+    private func moveHistoryDown() {
+        guard let historyIndex else { return }
+        if historyIndex + 1 < commandHistory.count {
+            self.historyIndex = historyIndex + 1
+            command = commandHistory[historyIndex + 1]
+        } else {
+            self.historyIndex = nil
+            command = historyDraft
+            historyDraft = ""
+        }
+    }
+
+    private var prompt: String {
+        if mode == .container {
+            return selectedContainer.isEmpty ? "container $" : "\(selectedContainer) $"
+        }
+        return "container $"
     }
 }
 
@@ -114,7 +240,7 @@ struct TerminalTextView: View {
 }
 
 struct SettingsView: View {
-    let runtime: ContainerRuntime
+    @ObservedObject var runtime: ContainerRuntime
     @AppStorage("autoStart") private var autoStart = true
     @State private var theme = "Dark"
 

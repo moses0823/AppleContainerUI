@@ -9,33 +9,40 @@ struct AppRootView: View {
             SidebarView(selection: $destination, runtime: runtime)
         } detail: {
             VStack(spacing: 0) {
-                TopBarView(destination: destination)
-                ScrollView {
-                    switch destination {
-                    case .overview:
-                        OverviewView(containers: runtime.containers, openContainers: { destination = .containers })
-                    case .containers:
-                        ContainersView(runtime: runtime)
-                    case .images:
-                        ImagesView(runtime: runtime)
-                    case .volumes:
-                        VolumesView(runtime: runtime)
-                    case .networks:
-                        NetworksView(runtime: runtime)
-                    case .logs:
-                        LogsView(runtime: runtime)
-                    case .terminal:
-                        TerminalView(runtime: runtime)
-                    case .settings:
-                        SettingsView(runtime: runtime)
+                TopBarView(destination: destination, runtime: runtime)
+                if destination == .terminal {
+                    TerminalView(runtime: runtime)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Color(nsColor: .windowBackgroundColor))
+                } else {
+                    ScrollView {
+                        switch destination {
+                        case .overview:
+                            OverviewView(containers: runtime.containers, openContainers: { destination = .containers })
+                        case .containers:
+                            ContainersView(runtime: runtime)
+                        case .images:
+                            ImagesView(runtime: runtime)
+                        case .volumes:
+                            VolumesView(runtime: runtime)
+                        case .networks:
+                            NetworksView(runtime: runtime)
+                        case .logs:
+                            LogsView(runtime: runtime)
+                        case .terminal:
+                            EmptyView()
+                        case .settings:
+                            SettingsView(runtime: runtime)
+                        }
                     }
+                    .frame(maxHeight: .infinity)
+                    .background(Color(nsColor: .windowBackgroundColor))
                 }
-                .background(Color(nsColor: .windowBackgroundColor))
             }
         }
         .navigationSplitViewColumnWidth(min: 220, ideal: 235, max: 260)
         .task {
-            await runtime.refresh()
+            runtime.startPolling()
         }
         .alert("Apple Container", isPresented: .init(
             get: { runtime.errorMessage != nil },
@@ -50,7 +57,7 @@ struct AppRootView: View {
 
 struct SidebarView: View {
     @Binding var selection: NavigationDestination
-    let runtime: ContainerRuntime
+    @ObservedObject var runtime: ContainerRuntime
 
     var body: some View {
         List(selection: $selection) {
@@ -87,6 +94,7 @@ struct SidebarView: View {
 
 struct TopBarView: View {
     let destination: NavigationDestination
+    @ObservedObject var runtime: ContainerRuntime
 
     var body: some View {
         HStack {
@@ -97,6 +105,16 @@ struct TopBarView: View {
             Text(destination.rawValue)
                 .fontWeight(.semibold)
             Spacer()
+            Button {
+                Task { await runtime.refresh() }
+            } label: {
+                Image(systemName: runtime.isLoading ? "arrow.clockwise" : "arrow.clockwise")
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .frame(width: 28, height: 28)
+            .background(.ultraThinMaterial, in: Circle())
+            .disabled(runtime.isLoading)
             Button(action: {}) {
                 Image(systemName: "bell")
             }

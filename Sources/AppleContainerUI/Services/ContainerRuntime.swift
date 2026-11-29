@@ -22,6 +22,11 @@ final class ContainerRuntime: ObservableObject {
     @Published var isConnected = false
     @Published var isLoading = false
     @Published var errorMessage: String?
+    @Published var lastContainerRefresh: Date?
+    private var isRefreshingContainers = false
+    private var pollingTimer: Timer?
+    private var fullRefreshTicks = 0
+    private let displayNamesKey = "containerDisplayNames"
 
     struct ContainerRecord: Decodable {
         struct Configuration: Decodable {
@@ -74,7 +79,7 @@ final class ContainerRuntime: ObservableObject {
         errorMessage = nil
 
         do {
-            let status = try run(["system", "status"])
+            let status = try await run(["system", "status"])
             isConnected = status.contains("status              running")
         } catch {
             isConnected = false
@@ -91,24 +96,13 @@ final class ContainerRuntime: ObservableObject {
         }
 
         do {
-            containers = try decode([ContainerRecord].self, arguments: ["list", "--all", "--format", "json"]).map {
-                let name = $0.id
-                let image = $0.configuration.image.reference
-                    .replacingOccurrences(of: "docker.io/library/", with: "")
-                return ContainerItem(
-                    id: $0.id,
-                    name: name,
-                    image: image,
-                    isRunning: $0.status.state.lowercased() == "running",
-                    ports: "-"
-                )
-            }
+            try await loadContainers()
         } catch {
             errorMessage = error.localizedDescription
         }
 
         do {
-            let records = try decode([ImageRecord].self, arguments: ["image", "list", "--format", "json"])
+            let records = try await decode([ImageRecord].self, arguments: ["image", "list", "--format", "json"])
             images = records.map {
                 let nameParts = $0.configuration.name.split(separator: ":")
                 let repository = nameParts.first.map(String.init) ?? $0.configuration.name
@@ -121,7 +115,7 @@ final class ContainerRuntime: ObservableObject {
         }
 
         do {
-            let records = try decode([NetworkRecord].self, arguments: ["network", "list", "--format", "json"])
+            let records = try await decode([NetworkRecord].self, arguments: ["network", "list", "--format", "json"])
             networks = records.map {
                 NetworkItem(name: $0.configuration.name)
             }
@@ -130,7 +124,7 @@ final class ContainerRuntime: ObservableObject {
         }
 
         do {
-            volumes = try decode([VolumeRecord].self, arguments: ["volume", "list", "--format", "json"]).map {
+            volumes = try await decode([VolumeRecord].self, arguments: ["volume", "list", "--format", "json"]).map {
                 let name = $0.name ?? $0.id ?? "Unnamed"
                 return VolumeItem(name: name, size: $0.size ?? "-", attachedTo: $0.mountedTo?.joined(separator: ", ") ?? "-")
             }
@@ -142,9 +136,84 @@ final class ContainerRuntime: ObservableObject {
         isLoading = false
     }
 
+    func startPolling() {
+        guard pollingTimer == nil else { return }
+        let timer = Timer(timeInterval: 3, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if self.isConnected {
+                    await self.refreshContainers()
+                    self.fullRefreshTicks += 1
+                    if self.fullRefreshTicks >= 10 {
+                        await self.refresh()
+                        self.fullRefreshTicks = 0
+                    }
+                } else {
+                    await self.refresh()
+                }
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        pollingTimer = timer
+        Task { await refresh() }
+    }
+
+    func stopPolling() {
+        pollingTimer?.invalidate()
+        pollingTimer = nil
+    }
+
+    func refreshContainers() async {
+        guard isConnected, !isRefreshingContainers else { return }
+        isRefreshingContainers = true
+        defer { isRefreshingContainers = false }
+        do {
+            try await loadContainers()
+        } catch {
+            errorMessage = error.localizedDescription
+            isConnected = false
+        }
+    }
+
+    private func loadContainers() async throws {
+        let records = try await decode(
+            [ContainerRecord].self,
+            arguments: ["list", "--all", "--format", "json"]
+        )
+        let displayNames = UserDefaults.standard.dictionary(forKey: displayNamesKey) as? [String: String] ?? [:]
+        containers = records.map {
+            let image = $0.configuration.image.reference
+                .replacingOccurrences(of: "docker.io/library/", with: "")
+            return ContainerItem(
+                id: $0.id,
+                name: displayNames[$0.id] ?? $0.id,
+                image: image,
+                isRunning: $0.status.state.lowercased() == "running",
+                ports: "-"
+            )
+        }
+        lastContainerRefresh = .now
+    }
+
+    func rename(_ container: ContainerItem, to displayName: String) async {
+        let trimmedName = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedName.isEmpty else {
+            errorMessage = "Display name cannot be empty."
+            return
+        }
+        var displayNames = UserDefaults.standard.dictionary(forKey: displayNamesKey) as? [String: String] ?? [:]
+        if trimmedName == container.id {
+            displayNames.removeValue(forKey: container.id)
+        } else {
+            displayNames[container.id] = trimmedName
+        }
+        UserDefaults.standard.set(displayNames, forKey: displayNamesKey)
+        await refreshContainers()
+    }
+
     func start() async {
         do {
-            _ = try run(["system", "start"])
+            _ = try await run(["system", "start"])
             await refresh()
         } catch {
             errorMessage = error.localizedDescription
@@ -153,7 +222,7 @@ final class ContainerRuntime: ObservableObject {
 
     func stopRuntime() async {
         do {
-            _ = try run(["system", "stop"])
+            _ = try await run(["system", "stop"])
             await refresh()
         } catch {
             errorMessage = error.localizedDescription
@@ -161,16 +230,30 @@ final class ContainerRuntime: ObservableObject {
     }
 
     func toggle(_ container: ContainerItem) async {
+        guard let index = containers.firstIndex(where: { $0.id == container.id }) else { return }
+        let action = container.isRunning ? "stop" : "start"
+        containers[index].isRunning.toggle()
+
         do {
-            let action = container.isRunning ? "stop" : "start"
-            _ = try run([action, container.id])
-            await refresh()
+            _ = try await run([action, container.id])
         } catch {
             errorMessage = error.localizedDescription
         }
+        await refreshContainers()
     }
 
-    func createContainer(name: String, image: String, publishPort: String?) async {
+    func executeInContainer(_ containerID: String, arguments: [String]) async -> String {
+        do {
+            var execArguments = ["exec", "-i", containerID]
+            execArguments.append(contentsOf: arguments)
+            return try await run(execArguments)
+        } catch {
+            errorMessage = error.localizedDescription
+            return ""
+        }
+    }
+
+    func createContainer(name: String, image: String, publishPort: String?, command: String?) async {
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedImage = image.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedName.isEmpty, !trimmedImage.isEmpty else {
@@ -183,9 +266,15 @@ final class ContainerRuntime: ObservableObject {
             arguments += ["--publish", publishPort]
         }
         arguments.append(trimmedImage)
+        if let command {
+            let trimmedCommand = command.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmedCommand.isEmpty {
+                arguments += trimmedCommand.split(whereSeparator: \.isWhitespace).map(String.init)
+            }
+        }
 
         do {
-            _ = try run(arguments)
+            _ = try await run(arguments)
             await refresh()
         } catch {
             errorMessage = error.localizedDescription
@@ -199,7 +288,7 @@ final class ContainerRuntime: ObservableObject {
             return
         }
         do {
-            _ = try run(["image", "pull", trimmedReference])
+            _ = try await run(["image", "pull", trimmedReference])
             await refresh()
         } catch {
             errorMessage = error.localizedDescription
@@ -208,8 +297,8 @@ final class ContainerRuntime: ObservableObject {
 
     func delete(_ container: ContainerItem) async {
         do {
-            _ = try run(["delete", "--force", container.id])
-            await refresh()
+            _ = try await run(["delete", "--force", container.id])
+            await refreshContainers()
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -217,23 +306,23 @@ final class ContainerRuntime: ObservableObject {
 
     func logs(for container: ContainerItem) async -> String {
         do {
-            return try run(["logs", "-n", "500", container.id])
+            return try await run(["logs", "-n", "500", container.id])
         } catch {
             return error.localizedDescription
         }
     }
 
-    func execute(_ arguments: [String]) -> String {
+    func execute(_ arguments: [String]) async -> String {
         do {
-            return try run(arguments)
+            return try await run(arguments)
         } catch {
             errorMessage = error.localizedDescription
             return ""
         }
     }
 
-    private func decode<T: Decodable>(_ type: T.Type, arguments: [String]) throws -> T {
-        let output = try run(arguments)
+    private func decode<T: Decodable>(_ type: T.Type, arguments: [String]) async throws -> T {
+        let output = try await run(arguments)
         guard let data = output.data(using: .utf8) else { throw ContainerRuntimeError.invalidOutput }
         do {
             return try JSONDecoder().decode(type, from: data)
@@ -242,32 +331,34 @@ final class ContainerRuntime: ObservableObject {
         }
     }
 
-    private func run(_ arguments: [String]) throws -> String {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/local/bin/container")
-        process.arguments = arguments
+    private func run(_ arguments: [String]) async throws -> String {
+        try await Task.detached(priority: .userInitiated) {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/local/bin/container")
+            process.arguments = arguments
 
-        let output = Pipe()
-        let errorOutput = Pipe()
-        process.standardOutput = output
-        process.standardError = errorOutput
+            let output = Pipe()
+            process.standardOutput = output
+            process.standardError = output
 
-        do {
-            try process.run()
-            process.waitUntilExit()
-        } catch {
-            throw ContainerRuntimeError.executionFailed(error.localizedDescription)
-        }
+            do {
+                try process.run()
+                let outputData = output.fileHandleForReading.readDataToEndOfFile()
+                process.waitUntilExit()
+                let outputText = String(data: outputData, encoding: .utf8) ?? ""
 
-        let outputData = output.fileHandleForReading.readDataToEndOfFile()
-        let errorData = errorOutput.fileHandleForReading.readDataToEndOfFile()
-        let outputText = String(data: outputData, encoding: .utf8) ?? ""
-        let errorText = String(data: errorData, encoding: .utf8) ?? ""
-
-        guard process.terminationStatus == 0 else {
-            throw ContainerRuntimeError.executionFailed(errorText.isEmpty ? "container command failed" : errorText)
-        }
-        return outputText
+                guard process.terminationStatus == 0 else {
+                    throw ContainerRuntimeError.executionFailed(
+                        outputText.isEmpty ? "container command failed" : outputText
+                    )
+                }
+                return outputText
+            } catch let error as ContainerRuntimeError {
+                throw error
+            } catch {
+                throw ContainerRuntimeError.executionFailed(error.localizedDescription)
+            }
+        }.value
     }
 
     private func formatBytes(_ bytes: Int) -> String {

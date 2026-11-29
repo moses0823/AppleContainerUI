@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct ImagesView: View {
-    let runtime: ContainerRuntime
+    @ObservedObject var runtime: ContainerRuntime
     @State private var showingPull = false
 
     var body: some View {
@@ -61,7 +61,7 @@ struct PullImageSheet: View {
 }
 
 struct VolumesView: View {
-    let runtime: ContainerRuntime
+    @ObservedObject var runtime: ContainerRuntime
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -87,7 +87,7 @@ struct VolumesView: View {
 }
 
 struct NetworksView: View {
-    let runtime: ContainerRuntime
+    @ObservedObject var runtime: ContainerRuntime
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {

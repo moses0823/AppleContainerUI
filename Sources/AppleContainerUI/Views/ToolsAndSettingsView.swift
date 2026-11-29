@@ -34,7 +34,8 @@ struct LogsView: View {
                 }
             }
         }
-        .padding(28)
+        .padding(.vertical, 28)
+        .padding(.horizontal, 40)
         .onAppear(perform: loadLogs)
     }
 
@@ -76,7 +77,7 @@ struct TerminalView: View {
             PageHeader(title: "Terminal", subtitle: "Command line interface.") {
                 Picker("", selection: $mode) {
                     ForEach(TerminalMode.allCases) { item in
-                        Text(item.rawValue).tag(item)
+                        Text(LocalizedStringKey(item.rawValue)).tag(item)
                     }
                 }
                 .labelsHidden()
@@ -99,7 +100,9 @@ struct TerminalView: View {
                             .labelsHidden()
                             .frame(width: 220)
                             Spacer()
-                            Text(selectedContainer.isEmpty ? "Not connected" : "Connected")
+                            Text(selectedContainer.isEmpty
+                                 ? LocalizedStringKey("Not connected")
+                                 : LocalizedStringKey("Connected"))
                                 .font(.caption)
                                 .foregroundStyle(selectedContainer.isEmpty ? Color.secondary : Color.green)
                         }
@@ -150,7 +153,8 @@ struct TerminalView: View {
             }
             .frame(maxHeight: .infinity)
         }
-        .padding(28)
+        .padding(.vertical, 28)
+        .padding(.horizontal, 40)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
@@ -171,7 +175,7 @@ struct TerminalView: View {
         let result: String
         if mode == .container {
             guard !selectedContainer.isEmpty else {
-                result = "Select a running container first."
+                result = runtime.localizedString("Select a running container first.")
                 output.append(result)
                 command = ""
                 return
@@ -241,8 +245,7 @@ struct TerminalTextView: View {
 
 struct SettingsView: View {
     @ObservedObject var runtime: ContainerRuntime
-    @AppStorage("autoStart") private var autoStart = true
-    @State private var theme = "Dark"
+    @AppStorage("appLanguage") private var languageIdentifier = AppLanguage.system.rawValue
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -251,39 +254,33 @@ struct SettingsView: View {
             SettingsPanel(title: "Runtime") {
                 SettingRow(title: "Container CLI", subtitle: "Apple Container executable", trailing: AnyView(Text("Auto Detect").foregroundStyle(.secondary)))
                 SettingRow(title: "Runtime Status", subtitle: "Current runtime connection", trailing: AnyView(StatusBadge(isRunning: runtime.isConnected, runningText: "Connected", stoppedText: "Stopped")))
-                SettingRow(title: "Auto Start", subtitle: "Start runtime when ContainerUI launches", trailing: AnyView(Toggle("", isOn: $autoStart).labelsHidden()))
-                HStack {
-                    Spacer()
-                    Button("Start") {
-                        Task { await runtime.start() }
-                    }
-                    .disabled(runtime.isConnected)
-                    Button("Stop") {
-                        Task { await runtime.stopRuntime() }
-                    }
-                    .disabled(!runtime.isConnected)
-                }
-                .padding(.bottom, 14)
             }
 
-            SettingsPanel(title: "Appearance") {
-                SettingRow(title: "Theme", subtitle: "Application appearance", trailing: AnyView(
-                    Picker("", selection: $theme) {
-                        Text("Dark").tag("Dark")
-                        Text("Light").tag("Light")
-                        Text("System").tag("System")
-                    }
-                    .labelsHidden()
-                    .frame(width: 130)
-                ))
+            SettingsPanel(title: "Language") {
+                SettingRow(
+                    title: "App Language",
+                    subtitle: "Choose the language used by ContainerUI.",
+                    trailing: AnyView(
+                        Picker("App Language", selection: $languageIdentifier) {
+                            ForEach(AppLanguage.allCases) { language in
+                                Text(language.title)
+                                    .tag(language.rawValue)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .frame(width: 180)
+                    )
+                )
             }
         }
-        .padding(28)
+        .padding(.vertical, 28)
+        .padding(.horizontal, 40)
     }
 }
 
 struct SettingsPanel<Content: View>: View {
-    let title: String
+    let title: LocalizedStringKey
     @ViewBuilder var content: Content
 
     var body: some View {
@@ -298,8 +295,8 @@ struct SettingsPanel<Content: View>: View {
 }
 
 struct SettingRow: View {
-    let title: String
-    let subtitle: String
+    let title: LocalizedStringKey
+    let subtitle: LocalizedStringKey
     let trailing: AnyView
 
     var body: some View {

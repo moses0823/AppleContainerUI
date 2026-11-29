@@ -14,6 +14,10 @@ let package = Package(
         .executableTarget(
             name: "AppleContainerUI",
             exclude: ["Resources/Info.plist"],
+            resources: [
+                .copy("Resources/en.lproj"),
+                .copy("Resources/zh-Hant.lproj"),
+            ],
             swiftSettings: [
                 .enableUpcomingFeature("ApproachableConcurrency"),
             ],

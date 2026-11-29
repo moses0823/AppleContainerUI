@@ -3,22 +3,26 @@ import SwiftUI
 struct AppRootView: View {
     @State private var destination: NavigationDestination = .overview
     @StateObject private var runtime = ContainerRuntime()
+    @AppStorage("appLanguage") private var languageIdentifier = AppLanguage.system.rawValue
+
+    private var appLanguage: AppLanguage {
+        AppLanguage(rawValue: languageIdentifier) ?? .system
+    }
 
     var body: some View {
         NavigationSplitView {
             SidebarView(selection: $destination, runtime: runtime)
         } detail: {
             VStack(spacing: 0) {
-                TopBarView(destination: destination, runtime: runtime)
                 if destination == .terminal {
                     TerminalView(runtime: runtime)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(Color(nsColor: .windowBackgroundColor))
+                        .background(.clear)
                 } else {
                     ScrollView {
                         switch destination {
                         case .overview:
-                            OverviewView(containers: runtime.containers, openContainers: { destination = .containers })
+                            OverviewView(runtime: runtime, openContainers: { destination = .containers })
                         case .containers:
                             ContainersView(runtime: runtime)
                         case .images:
@@ -36,12 +40,17 @@ struct AppRootView: View {
                         }
                     }
                     .frame(maxHeight: .infinity)
-                    .background(Color(nsColor: .windowBackgroundColor))
+                    .background(.clear)
                 }
             }
         }
         .navigationSplitViewColumnWidth(min: 220, ideal: 235, max: 260)
+        .navigationSplitViewStyle(.balanced)
+        .padding(.top, 36)
+        .background(.regularMaterial)
+        .preferredColorScheme(.dark)
         .task {
+            runtime.setLanguage(appLanguage)
             runtime.startPolling()
         }
         .alert("Apple Container", isPresented: .init(
@@ -51,6 +60,10 @@ struct AppRootView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(runtime.errorMessage ?? "")
+        }
+        .environment(\.locale, appLanguage.locale)
+        .onChange(of: languageIdentifier) { identifier in
+            runtime.setLanguage(AppLanguage(rawValue: identifier) ?? .system)
         }
     }
 }
@@ -62,15 +75,19 @@ struct SidebarView: View {
     var body: some View {
         List(selection: $selection) {
             ForEach(["Workspace", "Tools", "Preferences"], id: \.self) { section in
-                Section(section) {
+                Section {
                     ForEach(NavigationDestination.allCases.filter { $0.section == section }) { item in
-                        Label(item.rawValue, systemImage: item.systemImage)
+                        Label(LocalizedStringKey(item.rawValue), systemImage: item.systemImage)
                             .tag(item)
                     }
+                } header: {
+                    Text(LocalizedStringKey(section))
                 }
             }
         }
         .listStyle(.sidebar)
+        .scrollContentBackground(.hidden)
+        .background(.ultraThinMaterial)
         .safeAreaInset(edge: .bottom) {
             HStack(spacing: 9) {
                 Circle()
@@ -80,57 +97,26 @@ struct SidebarView: View {
                     Text("Apple Container")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
-                    Text(runtime.isConnected ? "Runtime Connected" : "Runtime Unavailable")
+                    Text(runtime.isConnected
+                         ? LocalizedStringKey("Runtime Connected")
+                         : LocalizedStringKey("Runtime Unavailable"))
                         .font(.caption.weight(.semibold))
                 }
                 Spacer()
             }
             .padding(12)
-            .background(.ultraThinMaterial)
-            .overlay(Rectangle().fill(Color.primary.opacity(0.08)).frame(height: 1), alignment: .top)
-        }
-    }
-}
-
-struct TopBarView: View {
-    let destination: NavigationDestination
-    @ObservedObject var runtime: ContainerRuntime
-
-    var body: some View {
-        HStack {
-            Text("ContainerUI")
-                .foregroundStyle(.secondary)
-            Text("/")
-                .foregroundStyle(.tertiary)
-            Text(destination.rawValue)
-                .fontWeight(.semibold)
-            Spacer()
-            Button {
-                Task { await runtime.refresh() }
-            } label: {
-                Image(systemName: runtime.isLoading ? "arrow.clockwise" : "arrow.clockwise")
+            .background {
+                if #available(macOS 26.0, *) {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(.clear)
+                        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                } else {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(.ultraThinMaterial)
+                }
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
-            .frame(width: 28, height: 28)
-            .background(.ultraThinMaterial, in: Circle())
-            .disabled(runtime.isLoading)
-            Button(action: {}) {
-                Image(systemName: "bell")
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
-            .frame(width: 28, height: 28)
-            .background(.ultraThinMaterial, in: Circle())
-
-            Text("M")
-                .font(.caption.weight(.semibold))
-                .frame(width: 30, height: 30)
-                .background(Color.accentColor.opacity(0.16), in: Circle())
+            .padding(.horizontal, 8)
+            .padding(.bottom, 8)
         }
-        .padding(.horizontal, 28)
-        .frame(height: 58)
-        .background(.regularMaterial)
-        .overlay(Rectangle().fill(Color.primary.opacity(0.08)).frame(height: 1), alignment: .bottom)
     }
 }

@@ -60,7 +60,9 @@ struct ContainersView: View {
                         }
                         TableColumn("Actions") { item in
                             HStack(spacing: 6) {
-                                Button(item.isRunning ? "Stop" : "Start") {
+                                Button(item.isRunning
+                                       ? LocalizedStringKey("Stop")
+                                       : LocalizedStringKey("Start")) {
                                     Task { await runtime.toggle(item) }
                                 }
                                 .buttonStyle(.bordered)
@@ -100,14 +102,24 @@ struct ContainersView: View {
                 }
             }
         }
-        .padding(28)
+        .padding(.vertical, 28)
+        .padding(.horizontal, 40)
         .sheet(isPresented: $showingCreate) {
             CreateContainerSheet(runtime: runtime)
         }
         .sheet(item: $selectedLogs) { logText in
             VStack(alignment: .leading, spacing: 12) {
-                Text("Container Logs")
-                    .font(.headline)
+                HStack {
+                    Text("Container Logs")
+                        .font(.headline)
+                    Spacer()
+                    Button {
+                        selectedLogs = nil
+                    } label: {
+                        Label("Close", systemImage: "xmark")
+                    }
+                    .keyboardShortcut(.cancelAction)
+                }
                 ScrollView {
                     Text(logText)
                         .font(.system(.caption, design: .monospaced))
@@ -196,20 +208,137 @@ struct CreateContainerSheet: View {
     @State private var name = ""
     @State private var image = "docker.io/library/debian:stable"
     @State private var publishPort = ""
+    @State private var cpus = 1
+    @State private var memoryGiB = min(2, HostResourceLimits.memoryGiB)
     @State private var command = "sleep infinity"
+    @State private var showingMemoryWarning = false
+
+    private var memoryLimitIsHigh: Bool {
+        memoryGiB * 2 > HostResourceLimits.memoryGiB
+    }
+
+    private var memoryLimitUsesAllAvailableRAM: Bool {
+        memoryGiB >= HostResourceLimits.memoryGiB
+    }
+
+    private var memoryLimitWarningColor: Color {
+        if memoryLimitUsesAllAvailableRAM {
+            return .red
+        }
+        return memoryLimitIsHigh ? .yellow : .primary
+    }
+
+    private var memoryWarningTitle: LocalizedStringKey {
+        memoryLimitUsesAllAvailableRAM ? "Use All Available Memory?" : "High Memory Limit"
+    }
+
+    private var memoryWarningMessage: LocalizedStringKey {
+        if memoryLimitUsesAllAvailableRAM {
+            return "This container may use the full \(HostResourceLimits.memoryGiB) GiB memory limit available on this Mac, leaving little memory for macOS and other apps."
+        }
+        return "This container may use \(memoryGiB) GiB, more than half of this Mac's \(HostResourceLimits.memoryGiB) GiB of RAM, leaving less memory for macOS and other apps."
+    }
+
+    private var cpuLimit: Binding<Int> {
+        Binding(
+            get: { cpus },
+            set: { cpus = min(max($0, 1), HostResourceLimits.cpuCount) }
+        )
+    }
+
+    private var memoryLimit: Binding<Int> {
+        Binding(
+            get: { memoryGiB },
+            set: { memoryGiB = min(max($0, 1), HostResourceLimits.memoryGiB) }
+        )
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             Text("Create Container")
                 .font(.title2.weight(.bold))
 
-            Form {
-                TextField("Container name", text: $name)
-                TextField("Image", text: $image)
-                TextField("Publish port (optional)", text: $publishPort)
-                    .help("Example: 8080:80")
-                TextField("Command (optional)", text: $command)
-                    .help("Example: sleep infinity")
+            VStack(spacing: 14) {
+                inputRow("Container name") {
+                    TextField("Required", text: $name)
+                        .textFieldStyle(.roundedBorder)
+                        .accessibilityLabel("Container name")
+                }
+                inputRow("Image") {
+                    TextField("Image", text: $image)
+                        .textFieldStyle(.roundedBorder)
+                        .accessibilityLabel("Image")
+                }
+                inputRow("Publish port") {
+                    TextField("Optional", text: $publishPort)
+                        .textFieldStyle(.roundedBorder)
+                        .accessibilityLabel("Publish port (optional)")
+                        .help("Example: 8080:80")
+                }
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("CPU limit")
+                        Text("Maximum \(HostResourceLimits.cpuCount) cores on this Mac")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(width: 150, alignment: .leading)
+                    Spacer(minLength: 0)
+                    TextField("CPUs", value: cpuLimit, format: .number)
+                        .multilineTextAlignment(.trailing)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 72)
+                        .accessibilityLabel("CPU limit")
+                    Stepper("CPU limit", value: cpuLimit, in: 1...HostResourceLimits.cpuCount)
+                        .labelsHidden()
+                        .fixedSize()
+                }
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 6) {
+                            Text("Memory limit")
+                                .foregroundStyle(memoryLimitWarningColor)
+                            if memoryLimitIsHigh {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                    .foregroundStyle(memoryLimitWarningColor)
+                                    .accessibilityLabel(
+                                        memoryLimitUsesAllAvailableRAM
+                                            ? "Maximum memory limit"
+                                            : "High memory limit"
+                                    )
+                            }
+                        }
+                        if memoryLimitIsHigh {
+                            Text(memoryLimitUsesAllAvailableRAM
+                                 ? LocalizedStringKey("Warning: full RAM limit")
+                                 : LocalizedStringKey("Warning: over half of RAM"))
+                                .font(.caption)
+                                .foregroundStyle(memoryLimitWarningColor)
+                                .fixedSize(horizontal: false, vertical: true)
+                        } else {
+                            Text("Maximum \(HostResourceLimits.memoryGiB) GiB on this Mac")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .frame(width: 150, alignment: .leading)
+                    Spacer(minLength: 0)
+                    TextField("GiB", value: memoryLimit, format: .number)
+                        .multilineTextAlignment(.trailing)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 72)
+                        .accessibilityLabel("Memory limit in GiB")
+                    Stepper("Memory limit", value: memoryLimit, in: 1...HostResourceLimits.memoryGiB)
+                        .labelsHidden()
+                        .fixedSize()
+                }
+                inputRow("Command") {
+                    TextField("Optional", text: $command)
+                        .textFieldStyle(.roundedBorder)
+                        .accessibilityLabel("Command (optional)")
+                        .help("Example: sleep infinity")
+                }
             }
 
             HStack {
@@ -217,10 +346,7 @@ struct CreateContainerSheet: View {
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)
                 Button("Create") {
-                    Task {
-                        await runtime.createContainer(name: name, image: image, publishPort: publishPort, command: command)
-                        dismiss()
-                    }
+                    requestCreate()
                 }
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
@@ -229,6 +355,48 @@ struct CreateContainerSheet: View {
             }
         }
         .padding(24)
-        .frame(width: 460)
+        .frame(width: 520)
+        .alert(memoryWarningTitle, isPresented: $showingMemoryWarning) {
+            Button("Cancel", role: .cancel) {}
+            Button("Create Anyway") {
+                createContainer()
+            }
+        } message: {
+            Text(memoryWarningMessage)
+        }
+    }
+
+    private func inputRow<Content: View>(
+        _ title: String,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        HStack(spacing: 12) {
+            Text(title)
+                .frame(width: 150, alignment: .leading)
+            content()
+                .frame(maxWidth: .infinity)
+        }
+    }
+
+    private func requestCreate() {
+        if memoryLimitIsHigh {
+            showingMemoryWarning = true
+        } else {
+            createContainer()
+        }
+    }
+
+    private func createContainer() {
+        Task {
+            await runtime.createContainer(
+                name: name,
+                image: image,
+                publishPort: publishPort,
+                cpus: cpus,
+                memoryGiB: memoryGiB,
+                command: command
+            )
+            dismiss()
+        }
     }
 }

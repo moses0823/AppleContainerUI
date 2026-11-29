@@ -3,12 +3,12 @@ import SwiftUI
 
 enum ContainerRuntimeError: LocalizedError {
     case executionFailed(String)
-    case invalidOutput
+    case invalidOutput(String)
 
     var errorDescription: String? {
         switch self {
         case .executionFailed(let message): return message
-        case .invalidOutput: return "Apple Container returned invalid JSON."
+        case .invalidOutput(let message): return message
         }
     }
 }
@@ -19,19 +19,39 @@ final class ContainerRuntime: ObservableObject {
     @Published var images: [ImageItem] = []
     @Published var volumes: [VolumeItem] = []
     @Published var networks: [NetworkItem] = []
+    @Published var resources = RuntimeResources(
+        cpuUsagePercent: nil,
+        memoryUsageBytes: 0,
+        memoryLimitBytes: 0,
+        containerStorageBytes: 0,
+        imageStorageBytes: 0,
+        volumeStorageBytes: 0
+    )
     @Published var isConnected = false
     @Published var isLoading = false
     @Published var errorMessage: String?
     @Published var lastContainerRefresh: Date?
+    private var appLanguage = AppLanguage.system
     private var isRefreshingContainers = false
+    private var isStartingRuntime = false
+    private var lastConnectionError: String?
     private var pollingTimer: Timer?
     private var fullRefreshTicks = 0
     private let displayNamesKey = "containerDisplayNames"
+
+    func setLanguage(_ language: AppLanguage) {
+        appLanguage = language
+    }
+
+    func localizedString(_ key: String) -> String {
+        appLanguage.localizedString(key)
+    }
 
     struct ContainerRecord: Decodable {
         struct Configuration: Decodable {
             let image: Image
             let publishedPorts: [PublishedPort]?
+            let creationDate: String?
 
             struct Image: Decodable {
                 let reference: String
@@ -41,6 +61,7 @@ final class ContainerRuntime: ObservableObject {
         }
         struct Status: Decodable {
             let state: String
+            let startedDate: String?
         }
         let id: String
         let configuration: Configuration
@@ -50,6 +71,7 @@ final class ContainerRuntime: ObservableObject {
     struct ImageRecord: Decodable {
         struct Configuration: Decodable {
             let name: String
+            let creationDate: String?
         }
         struct Variant: Decodable {
             let size: Int?
@@ -57,6 +79,21 @@ final class ContainerRuntime: ObservableObject {
         let id: String
         let configuration: Configuration
         let variants: [Variant]?
+    }
+
+    struct StatsRecord: Decodable {
+        let cpuUtilization: Double?
+        let memoryUsageBytes: Int64
+        let memoryLimitBytes: Int64
+    }
+
+    struct DiskUsageRecord: Decodable {
+        struct Category: Decodable {
+            let sizeInBytes: Int64
+        }
+        let containers: Category
+        let images: Category
+        let volumes: Category
     }
 
     struct NetworkRecord: Decodable {
@@ -80,10 +117,11 @@ final class ContainerRuntime: ObservableObject {
 
         do {
             let status = try await run(["system", "status"])
+            lastConnectionError = nil
             isConnected = status.contains("status              running")
         } catch {
             isConnected = false
-            errorMessage = error.localizedDescription
+            reportConnectionError(error)
         }
 
         guard isConnected else {
@@ -108,7 +146,13 @@ final class ContainerRuntime: ObservableObject {
                 let repository = nameParts.first.map(String.init) ?? $0.configuration.name
                 let tag = nameParts.count > 1 ? nameParts.last.map(String.init) ?? "latest" : "latest"
                 let size = $0.variants?.compactMap(\.size).max().map(formatBytes) ?? "-"
-                return ImageItem(repository: repository, tag: tag, imageID: String($0.id.prefix(12)), size: size)
+                return ImageItem(
+                    repository: repository,
+                    tag: tag,
+                    imageID: String($0.id.prefix(12)),
+                    size: size,
+                    createdAt: parseDate($0.configuration.creationDate)
+                )
             }
         } catch {
             errorMessage = error.localizedDescription
@@ -133,7 +177,65 @@ final class ContainerRuntime: ObservableObject {
             volumes = []
         }
 
+        do {
+            let stats = try await decode([StatsRecord].self, arguments: ["stats", "--no-stream", "--format", "json"])
+            let diskUsage = try await decode(DiskUsageRecord.self, arguments: ["system", "df", "--format", "json"])
+            resources = RuntimeResources(
+                cpuUsagePercent: stats.isEmpty ? nil : stats.compactMap(\.cpuUtilization).reduce(0, +),
+                memoryUsageBytes: stats.reduce(Int64.zero) { $0 + $1.memoryUsageBytes },
+                memoryLimitBytes: stats.reduce(Int64.zero) { $0 + $1.memoryLimitBytes },
+                containerStorageBytes: diskUsage.containers.sizeInBytes,
+                imageStorageBytes: diskUsage.images.sizeInBytes,
+                volumeStorageBytes: diskUsage.volumes.sizeInBytes
+            )
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+
         isLoading = false
+    }
+
+    var recentActivity: [RuntimeActivity] {
+        let containerEvents = containers.flatMap { container -> [RuntimeActivity] in
+            var events: [RuntimeActivity] = []
+            if let createdAt = container.createdAt {
+                events.append(RuntimeActivity(
+                    id: "\(container.id)-created",
+                    icon: "shippingbox",
+                    title: appLanguage.localizedFormat("%@ created", container.name),
+                    date: createdAt
+                ))
+            }
+            if let lastStartedAt = container.lastStartedAt {
+                events.append(RuntimeActivity(
+                    id: "\(container.id)-started",
+                    icon: container.isRunning ? "play.fill" : "clock.arrow.circlepath",
+                    title: appLanguage.localizedFormat(
+                        container.isRunning ? "%@ started" : "%@ last started",
+                        container.name
+                    ),
+                    date: lastStartedAt
+                ))
+            }
+            return events
+        }
+        let imageEvents = images.compactMap { image -> RuntimeActivity? in
+            guard let createdAt = image.createdAt else { return nil }
+            return RuntimeActivity(
+                id: "image-\(image.imageID)",
+                icon: "square.stack",
+                title: appLanguage.localizedFormat(
+                    "%@: %@ image created",
+                    image.repository,
+                    image.tag
+                ),
+                date: createdAt
+            )
+        }
+        return (containerEvents + imageEvents)
+            .sorted { $0.date > $1.date }
+            .prefix(5)
+            .map { $0 }
     }
 
     func startPolling() {
@@ -141,6 +243,7 @@ final class ContainerRuntime: ObservableObject {
         let timer = Timer(timeInterval: 3, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self else { return }
+                guard !self.isStartingRuntime else { return }
                 if self.isConnected {
                     await self.refreshContainers()
                     self.fullRefreshTicks += 1
@@ -155,7 +258,7 @@ final class ContainerRuntime: ObservableObject {
         }
         RunLoop.main.add(timer, forMode: .common)
         pollingTimer = timer
-        Task { await refresh() }
+        Task { await start() }
     }
 
     func stopPolling() {
@@ -189,7 +292,9 @@ final class ContainerRuntime: ObservableObject {
                 name: displayNames[$0.id] ?? $0.id,
                 image: image,
                 isRunning: $0.status.state.lowercased() == "running",
-                ports: "-"
+                ports: "-",
+                createdAt: parseDate($0.configuration.creationDate),
+                lastStartedAt: parseDate($0.status.startedDate)
             )
         }
         lastContainerRefresh = .now
@@ -198,7 +303,7 @@ final class ContainerRuntime: ObservableObject {
     func rename(_ container: ContainerItem, to displayName: String) async {
         let trimmedName = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedName.isEmpty else {
-            errorMessage = "Display name cannot be empty."
+            errorMessage = appLanguage.localizedString("Display name cannot be empty.")
             return
         }
         var displayNames = UserDefaults.standard.dictionary(forKey: displayNamesKey) as? [String: String] ?? [:]
@@ -212,21 +317,26 @@ final class ContainerRuntime: ObservableObject {
     }
 
     func start() async {
+        guard !isStartingRuntime else { return }
+        isStartingRuntime = true
+        defer { isStartingRuntime = false }
+
+        await refresh()
+        guard !isConnected else { return }
+
         do {
             _ = try await run(["system", "start"])
             await refresh()
         } catch {
-            errorMessage = error.localizedDescription
+            reportConnectionError(error)
         }
     }
 
-    func stopRuntime() async {
-        do {
-            _ = try await run(["system", "stop"])
-            await refresh()
-        } catch {
-            errorMessage = error.localizedDescription
-        }
+    private func reportConnectionError(_ error: Error) {
+        let message = error.localizedDescription
+        guard lastConnectionError != message else { return }
+        lastConnectionError = message
+        errorMessage = message
     }
 
     func toggle(_ container: ContainerItem) async {
@@ -253,11 +363,32 @@ final class ContainerRuntime: ObservableObject {
         }
     }
 
-    func createContainer(name: String, image: String, publishPort: String?, command: String?) async {
+    func createContainer(
+        name: String,
+        image: String,
+        publishPort: String?,
+        cpus: Int,
+        memoryGiB: Int,
+        command: String?
+    ) async {
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedImage = image.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedName.isEmpty, !trimmedImage.isEmpty else {
-            errorMessage = "Container name and image are required."
+            errorMessage = appLanguage.localizedString("Container name and image are required.")
+            return
+        }
+        guard (1...HostResourceLimits.cpuCount).contains(cpus) else {
+            errorMessage = appLanguage.localizedFormat(
+                "CPU limit must be between 1 and %lld.",
+                HostResourceLimits.cpuCount
+            )
+            return
+        }
+        guard (1...HostResourceLimits.memoryGiB).contains(memoryGiB) else {
+            errorMessage = appLanguage.localizedFormat(
+                "Memory limit must be between 1 and %lld GiB.",
+                HostResourceLimits.memoryGiB
+            )
             return
         }
 
@@ -265,6 +396,8 @@ final class ContainerRuntime: ObservableObject {
         if let publishPort, !publishPort.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             arguments += ["--publish", publishPort]
         }
+        arguments += ["--cpus", String(cpus)]
+        arguments += ["--memory", "\(memoryGiB)G"]
         arguments.append(trimmedImage)
         if let command {
             let trimmedCommand = command.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -284,7 +417,7 @@ final class ContainerRuntime: ObservableObject {
     func pullImage(_ reference: String) async {
         let trimmedReference = reference.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedReference.isEmpty else {
-            errorMessage = "Image reference is required."
+            errorMessage = appLanguage.localizedString("Image reference is required.")
             return
         }
         do {
@@ -323,7 +456,11 @@ final class ContainerRuntime: ObservableObject {
 
     private func decode<T: Decodable>(_ type: T.Type, arguments: [String]) async throws -> T {
         let output = try await run(arguments)
-        guard let data = output.data(using: .utf8) else { throw ContainerRuntimeError.invalidOutput }
+        guard let data = output.data(using: .utf8) else {
+            throw ContainerRuntimeError.invalidOutput(
+                appLanguage.localizedString("Apple Container returned invalid JSON.")
+            )
+        }
         do {
             return try JSONDecoder().decode(type, from: data)
         } catch {
@@ -370,6 +507,13 @@ final class ContainerRuntime: ObservableObject {
             unit += 1
         }
         return String(format: unit == 0 ? "%.0f %@" : "%.1f %@", value, units[unit])
+    }
+
+    private func parseDate(_ value: String?) -> Date? {
+        guard let value else { return nil }
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.date(from: value) ?? ISO8601DateFormatter().date(from: value)
     }
 }
 

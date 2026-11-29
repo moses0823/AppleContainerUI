@@ -1,18 +1,41 @@
 import Foundation
 
+enum HostResourceLimits {
+    static var cpuCount: Int {
+        max(1, ProcessInfo.processInfo.activeProcessorCount)
+    }
+
+    static var memoryGiB: Int {
+        let gibibyte: UInt64 = 1_073_741_824
+        return max(1, Int(ProcessInfo.processInfo.physicalMemory / gibibyte))
+    }
+}
+
 struct ContainerItem: Identifiable, Equatable {
     var id: String
     var name: String
     var image: String
     var isRunning: Bool
     var ports: String
+    var createdAt: Date?
+    var lastStartedAt: Date?
 
-    init(id: String? = nil, name: String, image: String, isRunning: Bool, ports: String) {
+    init(
+        id: String? = nil,
+        name: String,
+        image: String,
+        isRunning: Bool,
+        ports: String,
+        createdAt: Date? = nil,
+        lastStartedAt: Date? = nil
+    ) {
         self.id = id ?? name
         self.name = name
         self.image = image
         self.isRunning = isRunning
         self.ports = ports
+        self.createdAt = createdAt
+        self.lastStartedAt = lastStartedAt
     }
 }
 
@@ -22,6 +45,7 @@ struct ImageItem: Identifiable {
     let tag: String
     let imageID: String
     let size: String
+    var createdAt: Date? = nil
 }
 
 struct VolumeItem: Identifiable {
@@ -29,6 +53,22 @@ struct VolumeItem: Identifiable {
     let name: String
     let size: String
     let attachedTo: String
+}
+
+struct RuntimeResources {
+    var cpuUsagePercent: Double?
+    var memoryUsageBytes: Int64
+    var memoryLimitBytes: Int64
+    var containerStorageBytes: Int64
+    var imageStorageBytes: Int64
+    var volumeStorageBytes: Int64
+}
+
+struct RuntimeActivity: Identifiable {
+    let id: String
+    let icon: String
+    let title: String
+    let date: Date
 }
 
 enum NavigationDestination: String, CaseIterable, Identifiable {

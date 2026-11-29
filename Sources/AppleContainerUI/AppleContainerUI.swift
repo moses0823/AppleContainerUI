@@ -7,8 +7,8 @@ struct AppleContainerUI: App {
             AppRootView()
                 .frame(minWidth: 980, minHeight: 680)
         }
-        .windowStyle(.titleBar)
-        .windowToolbarStyle(.unified)
+        .windowStyle(.hiddenTitleBar)
+        .windowToolbarStyle(.automatic)
         .defaultSize(width: 1180, height: 760)
     }
 }

@@ -3,6 +3,16 @@ import SwiftUI
 struct ImagesView: View {
     @ObservedObject var runtime: ContainerRuntime
     @State private var showingPull = false
+    @State private var searchText = ""
+
+    private var filteredImages: [ImageItem] {
+        guard !searchText.isEmpty else { return runtime.images }
+        return runtime.images.filter {
+            $0.repository.localizedCaseInsensitiveContains(searchText) ||
+            $0.tag.localizedCaseInsensitiveContains(searchText) ||
+            $0.imageID.localizedCaseInsensitiveContains(searchText)
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -10,8 +20,15 @@ struct ImagesView: View {
                 Button { showingPull = true } label: { Label("Pull Image", systemImage: "arrow.down") }
                     .buttonStyle(.borderedProminent)
             }
-            DataPanel(title: "Local Images") {
-                Table(runtime.images) {
+            DataPanel(
+                title: "Local Images",
+                trailing: AnyView(
+                    TextField("Search images", text: $searchText)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 220)
+                )
+            ) {
+                Table(filteredImages) {
                     TableColumn("Repository") { Text($0.repository).fontWeight(.semibold) }
                     TableColumn("Tag") { Text($0.tag) }
                     TableColumn("Image ID") { Text($0.imageID).monospaced().foregroundStyle(.secondary) }
@@ -24,7 +41,8 @@ struct ImagesView: View {
                 .frame(height: 250)
             }
         }
-        .padding(28)
+        .padding(.vertical, 28)
+        .padding(.horizontal, 40)
         .sheet(isPresented: $showingPull) {
             PullImageSheet(runtime: runtime)
         }
@@ -62,6 +80,16 @@ struct PullImageSheet: View {
 
 struct VolumesView: View {
     @ObservedObject var runtime: ContainerRuntime
+    @State private var searchText = ""
+
+    private var filteredVolumes: [VolumeItem] {
+        guard !searchText.isEmpty else { return runtime.volumes }
+        return runtime.volumes.filter {
+            $0.name.localizedCaseInsensitiveContains(searchText) ||
+            $0.attachedTo.localizedCaseInsensitiveContains(searchText) ||
+            $0.size.localizedCaseInsensitiveContains(searchText)
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -69,8 +97,15 @@ struct VolumesView: View {
                 Button { } label: { Label("Create Volume", systemImage: "plus") }
                     .buttonStyle(.borderedProminent)
             }
-            DataPanel(title: "Storage Volumes") {
-                Table(runtime.volumes) {
+            DataPanel(
+                title: "Storage Volumes",
+                trailing: AnyView(
+                    TextField("Search volumes", text: $searchText)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 220)
+                )
+            ) {
+                Table(filteredVolumes) {
                     TableColumn("Name") { Text($0.name).fontWeight(.semibold) }
                     TableColumn("Driver") { _ in Text("Local") }
                     TableColumn("Size") { Text($0.size) }
@@ -82,7 +117,8 @@ struct VolumesView: View {
                 .frame(height: 220)
             }
         }
-        .padding(28)
+        .padding(.vertical, 28)
+        .padding(.horizontal, 40)
     }
 }
 
@@ -108,19 +144,26 @@ struct NetworksView: View {
                 .frame(height: 180)
             }
         }
-        .padding(28)
+        .padding(.vertical, 28)
+        .padding(.horizontal, 40)
     }
 }
 
 
 struct DataPanel<Content: View>: View {
-    let title: String
+    let title: LocalizedStringKey
+    var trailing: AnyView? = nil
     @ViewBuilder var content: Content
 
     var body: some View {
         GlassCard(padding: 0) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(title).font(.headline).padding(17)
+                HStack {
+                    Text(title).font(.headline)
+                    Spacer()
+                    trailing
+                }
+                .padding(17)
                 content
             }
         }

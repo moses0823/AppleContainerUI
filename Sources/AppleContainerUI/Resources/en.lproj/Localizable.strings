@@ -116,8 +116,10 @@
 "Settings" = "Settings";
 "Size" = "Size";
 "Start" = "Start";
+"Starting" = "Starting";
 "Status" = "Status";
 "Stopped" = "Stopped";
+"Stopping" = "Stopping";
 "Storage Volumes" = "Storage Volumes";
 "System Resources" = "System Resources";
 "Tag" = "Tag";

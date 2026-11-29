@@ -59,20 +59,32 @@ struct StatusBadge: View {
     let isRunning: Bool
     var runningText: LocalizedStringKey = "Running"
     var stoppedText: LocalizedStringKey = "Stopped"
+    var pendingText: LocalizedStringKey? = nil
+
+    private var statusColor: Color {
+        if pendingText != nil { return .orange }
+        return isRunning ? .green : .secondary
+    }
 
     var body: some View {
         HStack(spacing: 5) {
-            Circle()
-                .fill(isRunning ? Color.green : Color.secondary)
-                .frame(width: 7, height: 7)
-            Text(isRunning ? runningText : stoppedText)
+            if pendingText != nil {
+                ProgressView()
+                    .controlSize(.mini)
+                    .frame(width: 9, height: 9)
+            } else {
+                Circle()
+                    .fill(statusColor)
+                    .frame(width: 7, height: 7)
+            }
+            Text(pendingText ?? (isRunning ? runningText : stoppedText))
         }
         .font(.caption.weight(.semibold))
-        .foregroundStyle(isRunning ? Color.green : Color.secondary)
+        .foregroundStyle(statusColor)
         .padding(.horizontal, 9)
         .padding(.vertical, 5)
         .background(
-            Capsule().fill(isRunning ? Color.green.opacity(0.12) : Color.secondary.opacity(0.10))
+            Capsule().fill(statusColor.opacity(0.12))
         )
     }
 }

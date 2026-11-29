@@ -19,6 +19,7 @@ final class ContainerRuntime: ObservableObject {
     @Published var images: [ImageItem] = []
     @Published var volumes: [VolumeItem] = []
     @Published var networks: [NetworkItem] = []
+    @Published var pendingContainerOperations: [String: PendingContainerOperation] = [:]
     @Published var resources = RuntimeResources(
         cpuUsagePercent: nil,
         memoryUsageBytes: 0,
@@ -35,6 +36,7 @@ final class ContainerRuntime: ObservableObject {
     private var isRefreshingContainers = false
     private var isStartingRuntime = false
     private var lastConnectionError: String?
+    private var containerOperationTimeoutTasks: [String: Task<Void, Never>] = [:]
     private var pollingTimer: Timer?
     private var fullRefreshTicks = 0
     private let displayNamesKey = "containerDisplayNames"
@@ -297,6 +299,16 @@ final class ContainerRuntime: ObservableObject {
                 lastStartedAt: parseDate($0.status.startedDate)
             )
         }
+        let operations = pendingContainerOperations
+        for (containerID, operation) in operations {
+            guard let container = containers.first(where: { $0.id == containerID }) else {
+                completeContainerOperation(containerID, operationID: operation.id)
+                continue
+            }
+            if container.isRunning == operation.desiredIsRunning {
+                completeContainerOperation(containerID, operationID: operation.id)
+            }
+        }
         lastContainerRefresh = .now
     }
 
@@ -340,16 +352,47 @@ final class ContainerRuntime: ObservableObject {
     }
 
     func toggle(_ container: ContainerItem) async {
-        guard let index = containers.firstIndex(where: { $0.id == container.id }) else { return }
-        let action = container.isRunning ? "stop" : "start"
-        containers[index].isRunning.toggle()
+        guard pendingContainerOperations[container.id] == nil,
+              let currentContainer = containers.first(where: { $0.id == container.id }) else {
+            return
+        }
+        let kind: ContainerOperationKind = currentContainer.isRunning ? .stopping : .starting
+        let operation = PendingContainerOperation(id: UUID(), kind: kind)
+        pendingContainerOperations[container.id] = operation
+        containerOperationTimeoutTasks[container.id] = Task { [weak self] in
+            do {
+                try await Task.sleep(nanoseconds: 15_000_000_000)
+            } catch {
+                return
+            }
+            guard let self,
+                  self.pendingContainerOperations[container.id]?.id == operation.id else {
+                return
+            }
+            while self.isRefreshingContainers {
+                do {
+                    try await Task.sleep(nanoseconds: 100_000_000)
+                } catch {
+                    return
+                }
+            }
+            await self.refreshContainers()
+            self.completeContainerOperation(container.id, operationID: operation.id)
+        }
 
         do {
-            _ = try await run([action, container.id])
+            _ = try await run([kind == .stopping ? "stop" : "start", container.id])
         } catch {
             errorMessage = error.localizedDescription
+            completeContainerOperation(container.id, operationID: operation.id)
         }
         await refreshContainers()
+    }
+
+    private func completeContainerOperation(_ containerID: String, operationID: UUID) {
+        guard pendingContainerOperations[containerID]?.id == operationID else { return }
+        pendingContainerOperations.removeValue(forKey: containerID)
+        containerOperationTimeoutTasks.removeValue(forKey: containerID)?.cancel()
     }
 
     func executeInContainer(_ containerID: String, arguments: [String]) async -> String {

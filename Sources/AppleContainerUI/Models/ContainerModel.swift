@@ -39,6 +39,30 @@ struct ContainerItem: Identifiable, Equatable {
     }
 }
 
+enum ContainerOperationKind: Equatable {
+    case starting
+    case stopping
+
+    var desiredIsRunning: Bool {
+        self == .starting
+    }
+
+    var statusKey: String {
+        switch self {
+        case .starting: "Starting"
+        case .stopping: "Stopping"
+        }
+    }
+}
+
+struct PendingContainerOperation: Equatable {
+    let id: UUID
+    let kind: ContainerOperationKind
+
+    var desiredIsRunning: Bool { kind.desiredIsRunning }
+    var statusKey: String { kind.statusKey }
+}
+
 struct ImageItem: Identifiable {
     let id = UUID()
     let repository: String

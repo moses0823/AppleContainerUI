@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import AppleContainerUI
 
@@ -12,6 +13,16 @@ import Testing
     #expect(container.isRunning)
 }
 
+@Test func containerOperationReportsPendingState() {
+    let starting = PendingContainerOperation(id: UUID(), kind: .starting)
+    let stopping = PendingContainerOperation(id: UUID(), kind: .stopping)
+
+    #expect(starting.desiredIsRunning)
+    #expect(starting.statusKey == "Starting")
+    #expect(!stopping.desiredIsRunning)
+    #expect(stopping.statusKey == "Stopping")
+}
+
 @Test func navigationDestinationsHaveUniqueIDs() {
     let destinations = NavigationDestination.allCases
     #expect(destinations.count == 8)
@@ -20,7 +31,9 @@ import Testing
 
 @Test func appLanguagesResolveLocalizedStrings() {
     #expect(AppLanguage.english.localizedString("Overview") == "Overview")
+    #expect(AppLanguage.english.localizedString("Starting") == "Starting")
     #expect(AppLanguage.traditionalChinese.localizedString("Overview") == "總覽")
+    #expect(AppLanguage.traditionalChinese.localizedString("Stopping") == "停止中")
     #expect(
         AppLanguage.traditionalChinese.localizedFormat(
             "CPU limit must be between 1 and %lld.",

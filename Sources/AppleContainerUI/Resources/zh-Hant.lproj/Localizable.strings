@@ -116,8 +116,10 @@
 "Settings" = "設定";
 "Size" = "大小";
 "Start" = "啟動";
+"Starting" = "啟動中";
 "Status" = "狀態";
 "Stopped" = "已停止";
+"Stopping" = "停止中";
 "Storage Volumes" = "儲存磁碟區";
 "System Resources" = "系統資源";
 "Tag" = "標籤";

@@ -54,7 +54,13 @@ struct ContainersView: View {
                                 .fontWeight(.semibold)
                         }
                         TableColumn("Image") { item in Text(item.image) }
-                        TableColumn("Status") { item in StatusBadge(isRunning: item.isRunning) }
+                        TableColumn("Status") { item in
+                            StatusBadge(
+                                isRunning: item.isRunning,
+                                pendingText: runtime.pendingContainerOperations[item.id]
+                                    .map { LocalizedStringKey($0.statusKey) }
+                            )
+                        }
                         TableColumn("Ports") { item in
                             Text(item.ports).foregroundStyle(.secondary)
                         }
@@ -68,6 +74,7 @@ struct ContainersView: View {
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
                                 .frame(width: 58)
+                                .disabled(runtime.pendingContainerOperations[item.id] != nil)
                                 Button {
                                     Task {
                                         selectedLogs = await runtime.logs(for: item)

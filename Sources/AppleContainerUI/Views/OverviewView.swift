@@ -173,7 +173,10 @@ struct OverviewView: View {
                             Array(containers.prefix(5).enumerated()),
                             id: \.element.id
                         ) { index, container in
-                            ContainerRow(container: container)
+                            ContainerRow(
+                                container: container,
+                                operation: runtime.pendingContainerOperations[container.id]
+                            )
 
                             if index < min(containers.count, 5) - 1 {
                                 Rectangle()
@@ -375,6 +378,7 @@ struct StatCard: View {
 
 struct ContainerRow: View {
     let container: ContainerItem
+    let operation: PendingContainerOperation?
 
     var body: some View {
         HStack(spacing: 12) {
@@ -398,7 +402,10 @@ struct ContainerRow: View {
 
             Spacer(minLength: 8)
 
-            StatusBadge(isRunning: container.isRunning)
+            StatusBadge(
+                isRunning: container.isRunning,
+                pendingText: operation.map { LocalizedStringKey($0.statusKey) }
+            )
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 13)

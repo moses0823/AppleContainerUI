@@ -60,7 +60,7 @@
 "Choose the language used by ContainerUI." = "Choose the language used by ContainerUI.";
 "System Default" = "System Default";
 "English" = "English";
-"Traditional Chinese" = "Traditional Chinese";
+"Traditional Chinese" = "繁體中文";
 "Local" = "Local";
 "Local Images" = "Local Images";
 "Local images" = "Local images";
@@ -116,8 +116,10 @@
 "Settings" = "Settings";
 "Size" = "Size";
 "Start" = "Start";
+"Starting" = "Starting";
 "Status" = "Status";
 "Stopped" = "Stopped";
+"Stopping" = "Stopping";
 "Storage Volumes" = "Storage Volumes";
 "System Resources" = "System Resources";
 "Tag" = "Tag";

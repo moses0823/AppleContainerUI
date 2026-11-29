@@ -53,14 +53,6 @@ open dist/AppleContainerUI.app
 
 封裝完成後，DMG 位於 `dist/AppleContainerUI.dmg`。
 
-## 發佈更新
-
-1. 在 [Info.plist](Sources/AppleContainerUI/Resources/Info.plist) 將 `CFBundleShortVersionString` 設為三段式版本，例如 `1.2.0`。
-2. 建立同名 Git tag，例如 `1.2.0`，並為該 tag 建立 GitHub Release。
-3. 將發佈用的 `.dmg` 加到該 Release。
-
-更新檢查會依數字版本比較 tag（例如 `1.10.0` 會高於 `1.9.0`）。`CFBundleVersion` 是獨立的 build number，不用於更新版本比較。
-
 ## 專案
 
 - GitHub：[moses0823/AppleContainerUI](https://github.com/moses0823/AppleContainerUI)

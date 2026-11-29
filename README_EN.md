@@ -53,14 +53,6 @@ Create a DMG:
 
 The resulting disk image is `dist/AppleContainerUI.dmg`.
 
-## Publishing an update
-
-1. Set `CFBundleShortVersionString` in [Info.plist](Sources/AppleContainerUI/Resources/Info.plist) to a three-part version, for example `1.2.0`.
-2. Create a Git tag with the same version, such as `1.2.0`, and create a GitHub Release for that tag.
-3. Attach the release `.dmg` to the GitHub Release.
-
-The updater compares tag components numerically, so `1.10.0` is newer than `1.9.0`. `CFBundleVersion` is a separate build number and is not used for update comparisons.
-
 ## Project
 
 - GitHub: [moses0823/AppleContainerUI](https://github.com/moses0823/AppleContainerUI)

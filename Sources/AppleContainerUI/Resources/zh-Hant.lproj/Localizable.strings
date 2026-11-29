@@ -116,13 +116,14 @@
 "Updates" = "更新";
 "Software Updates" = "軟體更新";
 "Check for Updates" = "檢查更新";
-"Check for a newer GitHub release and download its DMG." = "檢查 GitHub 是否有更新版本，並下載 DMG 安裝檔。";
+"Check GitHub for a newer version tag and download its DMG." = "檢查 GitHub 是否有較新的版本 Tag，並下載其 DMG 安裝檔。";
 "Checking for updates..." = "正在檢查更新...";
 "Downloading version %@..." = "正在下載版本 %@...";
 "Opening version %@ disk image..." = "正在開啟版本 %@ 的磁碟映像檔...";
 "You're up to date (version %@)." = "目前已是最新版本（%@）。";
-"No published releases are available yet." = "GitHub 尚未發布任何版本。";
-"The latest release has no DMG asset." = "最新發行版本沒有 DMG 安裝檔。";
+"No version tags were found." = "找不到版本 Tag。";
+"No GitHub Release is attached to tag %@." = "Tag %@ 尚未建立 GitHub Release。";
+"The release for version %@ has no DMG asset." = "版本 %@ 的 Release 沒有 DMG 安裝檔。";
 "Version %@ was downloaded to Downloads as %@ and opened. Drag the app to Applications to install." = "已將版本 %@ 下載至 Downloads（%@）並開啟。請將 App 拖至 Applications 資料夾以完成安裝。";
 "Version %@ was downloaded to Downloads as %@, but macOS could not open it automatically." = "已將版本 %@ 下載至 Downloads（%@），但 macOS 無法自動開啟。";
 "Open Downloaded Disk Image" = "開啟已下載的磁碟映像檔";

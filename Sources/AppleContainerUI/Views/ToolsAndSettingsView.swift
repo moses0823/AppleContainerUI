@@ -268,10 +268,12 @@ struct SettingsView: View {
             appLanguage.localizedFormat("Opening version %@ disk image...", version)
         case .upToDate(let version):
             appLanguage.localizedFormat("You're up to date (version %@).", version)
-        case .noRelease:
-            appLanguage.localizedString("No published releases are available yet.")
-        case .noDMG:
-            appLanguage.localizedString("The latest release has no DMG asset.")
+        case .noTags:
+            appLanguage.localizedString("No version tags were found.")
+        case .tagHasNoRelease(let version):
+            appLanguage.localizedFormat("No GitHub Release is attached to tag %@.", version)
+        case .noDMG(let version):
+            appLanguage.localizedFormat("The release for version %@ has no DMG asset.", version)
         case .openedDiskImage(let version, let filename):
             appLanguage.localizedFormat(
                 "Version %@ was downloaded to Downloads as %@ and opened. Drag the app to Applications to install.",
@@ -319,7 +321,7 @@ struct SettingsView: View {
             SettingsPanel(title: "Updates") {
                 SettingRow(
                     title: "Software Updates",
-                    subtitle: "Check for a newer GitHub release and download its DMG.",
+                    subtitle: "Check GitHub for a newer version tag and download its DMG.",
                     trailing: AnyView(
                         Button("Check for Updates") {
                             Task {

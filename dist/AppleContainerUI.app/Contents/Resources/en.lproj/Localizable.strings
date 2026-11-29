@@ -116,13 +116,14 @@
 "Updates" = "Updates";
 "Software Updates" = "Software Updates";
 "Check for Updates" = "Check for Updates";
-"Check for a newer GitHub release and download its DMG." = "Check for a newer GitHub release and download its DMG.";
+"Check GitHub for a newer version tag and download its DMG." = "Check GitHub for a newer version tag and download its DMG.";
 "Checking for updates..." = "Checking for updates...";
 "Downloading version %@..." = "Downloading version %@...";
 "Opening version %@ disk image..." = "Opening version %@ disk image...";
 "You're up to date (version %@)." = "You're up to date (version %@).";
-"No published releases are available yet." = "No published releases are available yet.";
-"The latest release has no DMG asset." = "The latest release has no DMG asset.";
+"No version tags were found." = "No version tags were found.";
+"No GitHub Release is attached to tag %@." = "No GitHub Release is attached to tag %@.";
+"The release for version %@ has no DMG asset." = "The release for version %@ has no DMG asset.";
 "Version %@ was downloaded to Downloads as %@ and opened. Drag the app to Applications to install." = "Version %@ was downloaded to Downloads as %@ and opened. Drag the app to Applications to install.";
 "Version %@ was downloaded to Downloads as %@, but macOS could not open it automatically." = "Version %@ was downloaded to Downloads as %@, but macOS could not open it automatically.";
 "Open Downloaded Disk Image" = "Open Downloaded Disk Image";

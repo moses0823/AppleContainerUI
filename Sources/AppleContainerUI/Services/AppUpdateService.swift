@@ -8,8 +8,9 @@ enum AppUpdateState: Equatable {
     case downloading(version: String)
     case openingDiskImage(version: String)
     case upToDate(version: String)
-    case noRelease
-    case noDMG
+    case noTags
+    case tagHasNoRelease(version: String)
+    case noDMG(version: String)
     case openedDiskImage(version: String, filename: String)
     case needsMount(version: String, filename: String)
     case failed(String)
@@ -25,6 +26,30 @@ enum AppUpdateState: Equatable {
 }
 
 enum ReleaseVersion {
+    static func isValid(_ version: String) -> Bool {
+        var value = version
+        if value.first == "v" || value.first == "V" {
+            value.removeFirst()
+        }
+        let parts = value.split(separator: ".", omittingEmptySubsequences: false)
+        let numbers = parts.compactMap { Int($0) }
+        return parts.count == 3 && numbers.count == 3 && numbers.allSatisfy({ $0 >= 0 })
+    }
+
+    static func latestTag(in versions: [String]) -> String? {
+        var latest: String?
+        for version in versions where isValid(version) {
+            guard let current = latest else {
+                latest = version
+                continue
+            }
+            if isNewer(version, than: current) == true {
+                latest = version
+            }
+        }
+        return latest
+    }
+
     static func isNewer(_ candidate: String, than current: String) -> Bool? {
         guard let candidateParts = components(candidate),
               let currentParts = components(current) else {
@@ -62,13 +87,11 @@ final class AppUpdateService: ObservableObject {
     @Published private(set) var state: AppUpdateState = .idle
 
     private struct Release: Decodable {
-        let tagName: String
         let assets: [Asset]
+    }
 
-        enum CodingKeys: String, CodingKey {
-            case tagName = "tag_name"
-            case assets
-        }
+    private struct Tag: Decodable {
+        let name: String
     }
 
     private struct Asset: Decodable {
@@ -84,7 +107,8 @@ final class AppUpdateService: ObservableObject {
     }
 
     private enum UpdateError: LocalizedError {
-        case noRelease
+        case noTags
+        case releaseNotFound(String)
         case invalidResponse
         case httpStatus(Int)
         case invalidDownloadURL
@@ -95,8 +119,10 @@ final class AppUpdateService: ObservableObject {
 
         var errorDescription: String? {
             switch self {
-            case .noRelease:
-                "No published release was found."
+            case .noTags:
+                "No version tags were found."
+            case .releaseNotFound(let tag):
+                "No GitHub release was found for tag \(tag)."
             case .invalidResponse:
                 "GitHub returned an invalid response."
             case .httpStatus(let status):
@@ -122,8 +148,8 @@ final class AppUpdateService: ObservableObject {
 
     private let fileManager = FileManager.default
     private var downloadedDiskImage: DownloadedDiskImage?
-    private let latestReleaseURL = URL(
-        string: "https://api.github.com/repos/moses0823/AppleContainerUI/releases/latest"
+    private let tagsURL = URL(
+        string: "https://api.github.com/repos/moses0823/AppleContainerUI/tags?per_page=100"
     )!
 
     func checkForUpdates(currentVersion: String) async {
@@ -131,8 +157,8 @@ final class AppUpdateService: ObservableObject {
         state = .checking
 
         do {
-            let release = try await fetchLatestRelease()
-            guard let hasUpdate = ReleaseVersion.isNewer(release.tagName, than: currentVersion) else {
+            let latestTag = try await fetchLatestVersionTag()
+            guard let hasUpdate = ReleaseVersion.isNewer(latestTag, than: currentVersion) else {
                 throw UpdateError.invalidVersion
             }
             guard hasUpdate else {
@@ -140,21 +166,24 @@ final class AppUpdateService: ObservableObject {
                 return
             }
 
+            let release = try await fetchRelease(for: latestTag)
             guard let asset = release.assets.first(where: {
                 $0.name.lowercased().hasSuffix(".dmg")
             }) else {
-                state = .noDMG
+                state = .noDMG(version: latestTag)
                 return
             }
 
-            state = .downloading(version: release.tagName)
-            let diskImageURL = try await download(asset, version: release.tagName)
-            downloadedDiskImage = DownloadedDiskImage(version: release.tagName, url: diskImageURL)
+            state = .downloading(version: latestTag)
+            let diskImageURL = try await download(asset, version: latestTag)
+            downloadedDiskImage = DownloadedDiskImage(version: latestTag, url: diskImageURL)
 
-            state = .openingDiskImage(version: release.tagName)
+            state = .openingDiskImage(version: latestTag)
             openDownloadedDiskImage()
-        } catch UpdateError.noRelease {
-            state = .noRelease
+        } catch UpdateError.noTags {
+            state = .noTags
+        } catch UpdateError.releaseNotFound(let tag) {
+            state = .tagHasNoRelease(version: tag)
         } catch {
             state = .failed(error.localizedDescription)
         }
@@ -176,8 +205,8 @@ final class AppUpdateService: ObservableObject {
         }
     }
 
-    private func fetchLatestRelease() async throws -> Release {
-        var request = URLRequest(url: latestReleaseURL)
+    private func fetchLatestVersionTag() async throws -> String {
+        var request = URLRequest(url: tagsURL)
         request.setValue("AppleContainerUI", forHTTPHeaderField: "User-Agent")
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
 
@@ -186,7 +215,33 @@ final class AppUpdateService: ObservableObject {
             throw UpdateError.invalidResponse
         }
         if response.statusCode == 404 {
-            throw UpdateError.noRelease
+            throw UpdateError.noTags
+        }
+        guard (200..<300).contains(response.statusCode) else {
+            throw UpdateError.httpStatus(response.statusCode)
+        }
+
+        let tags = try JSONDecoder().decode([Tag].self, from: data)
+        guard let latestTag = ReleaseVersion.latestTag(in: tags.map(\.name)) else {
+            throw UpdateError.noTags
+        }
+        return latestTag
+    }
+
+    private func fetchRelease(for tag: String) async throws -> Release {
+        let url = URL(
+            string: "https://api.github.com/repos/moses0823/AppleContainerUI/releases/tags/\(tag)"
+        )!
+        var request = URLRequest(url: url)
+        request.setValue("AppleContainerUI", forHTTPHeaderField: "User-Agent")
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let response = response as? HTTPURLResponse else {
+            throw UpdateError.invalidResponse
+        }
+        if response.statusCode == 404 {
+            throw UpdateError.releaseNotFound(tag)
         }
         guard (200..<300).contains(response.statusCode) else {
             throw UpdateError.httpStatus(response.statusCode)

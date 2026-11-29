@@ -30,9 +30,13 @@ import Testing
 }
 
 @Test func releaseVersionsCompareNumerically() {
+    #expect(ReleaseVersion.isValid("1.0.0"))
+    #expect(ReleaseVersion.isValid("v1.0.0"))
+    #expect(!ReleaseVersion.isValid("1.0.0-beta"))
     #expect(ReleaseVersion.isNewer("v1.10.0", than: "1.9.9") == true)
     #expect(ReleaseVersion.isNewer("v1.0.0", than: "1.0") == false)
     #expect(ReleaseVersion.isNewer("latest", than: "1.0") == nil)
+    #expect(ReleaseVersion.latestTag(in: ["1.9.0", "latest", "1.10.0"]) == "1.10.0")
 }
 
 @Test func appLanguagesResolveLocalizedStrings() {
@@ -40,6 +44,11 @@ import Testing
     #expect(AppLanguage.english.localizedString("Open ContainerUI") == "Open ContainerUI")
     #expect(AppLanguage.traditionalChinese.localizedString("About") == "關於")
     #expect(AppLanguage.english.localizedString("Starting") == "Starting")
+    #expect(
+        AppLanguage.traditionalChinese.localizedString(
+            "Check GitHub for a newer version tag and download its DMG."
+        ) == "檢查 GitHub 是否有較新的版本 Tag，並下載其 DMG 安裝檔。"
+    )
     #expect(AppLanguage.traditionalChinese.localizedString("Overview") == "總覽")
     #expect(AppLanguage.traditionalChinese.localizedString("Quit ContainerUI") == "結束 ContainerUI")
     #expect(AppLanguage.traditionalChinese.localizedString("Stopping") == "停止中")

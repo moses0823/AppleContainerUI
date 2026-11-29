@@ -2,7 +2,7 @@ import SwiftUI
 
 struct AppRootView: View {
     @State private var destination: NavigationDestination = .overview
-    @StateObject private var runtime = ContainerRuntime()
+    @ObservedObject var runtime: ContainerRuntime
     @AppStorage("appLanguage") private var languageIdentifier = AppLanguage.system.rawValue
 
     private var appLanguage: AppLanguage {

@@ -31,8 +31,10 @@ import Testing
 
 @Test func appLanguagesResolveLocalizedStrings() {
     #expect(AppLanguage.english.localizedString("Overview") == "Overview")
+    #expect(AppLanguage.english.localizedString("Open ContainerUI") == "Open ContainerUI")
     #expect(AppLanguage.english.localizedString("Starting") == "Starting")
     #expect(AppLanguage.traditionalChinese.localizedString("Overview") == "總覽")
+    #expect(AppLanguage.traditionalChinese.localizedString("Quit ContainerUI") == "結束 ContainerUI")
     #expect(AppLanguage.traditionalChinese.localizedString("Stopping") == "停止中")
     #expect(
         AppLanguage.traditionalChinese.localizedFormat(

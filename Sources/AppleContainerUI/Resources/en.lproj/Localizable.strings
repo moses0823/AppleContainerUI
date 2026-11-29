@@ -85,6 +85,7 @@
 "No recent container or image activity." = "No recent container or image activity.";
 "Not connected" = "Not connected";
 "OK" = "OK";
+"Open ContainerUI" = "Open ContainerUI";
 "Only the name shown in ContainerUI changes. The actual container ID and configuration stay unchanged." = "Only the name shown in ContainerUI changes. The actual container ID and configuration stay unchanged.";
 "Optional" = "Optional";
 "Overview" = "Overview";
@@ -96,8 +97,10 @@
 "Publish port (optional)" = "Publish port (optional)";
 "Pull" = "Pull";
 "Pull Image" = "Pull Image";
+"Quit ContainerUI" = "Quit ContainerUI";
 "Recent Activity" = "Recent Activity";
 "Refresh container status" = "Refresh container status";
+"Refresh" = "Refresh";
 "Repository" = "Repository";
 "Required" = "Required";
 "Runtime" = "Runtime";
@@ -141,6 +144,7 @@
 "Workspace" = "Workspace";
 "Your recent environments" = "Your recent environments";
 "%lld events" = "%lld events";
+"%lld of %lld containers running" = "%lld of %lld containers running";
 "%lld stopped" = "%lld stopped";
 "%@ created" = "%@ created";
 "%@ image created" = "%@ image created";

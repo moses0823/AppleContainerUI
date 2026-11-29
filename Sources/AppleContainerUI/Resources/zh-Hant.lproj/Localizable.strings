@@ -85,6 +85,7 @@
 "No recent container or image activity." = "近期沒有容器或映像檔活動。";
 "Not connected" = "未連線";
 "OK" = "好";
+"Open ContainerUI" = "開啟 ContainerUI";
 "Only the name shown in ContainerUI changes. The actual container ID and configuration stay unchanged." = "只會變更 ContainerUI 中顯示的名稱，實際容器 ID 與設定不會改變。";
 "Optional" = "選填";
 "Overview" = "總覽";
@@ -96,8 +97,10 @@
 "Publish port (optional)" = "發布連接埠（選填）";
 "Pull" = "下載";
 "Pull Image" = "下載映像檔";
+"Quit ContainerUI" = "結束 ContainerUI";
 "Recent Activity" = "最近活動";
 "Refresh container status" = "重新整理容器狀態";
+"Refresh" = "重新整理";
 "Repository" = "儲存庫";
 "Required" = "必填";
 "Runtime" = "執行環境";
@@ -141,6 +144,7 @@
 "Workspace" = "工作區";
 "Your recent environments" = "最近使用的環境";
 "%lld events" = "%lld 個事件";
+"%lld of %lld containers running" = "%lld / %lld 個容器執行中";
 "%lld stopped" = "%lld 個已停止";
 "%@ created" = "已建立 %@";
 "%@ image created" = "%@ 映像檔已建立";

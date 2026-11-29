@@ -104,6 +104,7 @@ enum NavigationDestination: String, CaseIterable, Identifiable {
     case logs = "Logs"
     case terminal = "Terminal"
     case settings = "Settings"
+    case about = "About"
 
     var id: String { rawValue }
 
@@ -117,6 +118,7 @@ enum NavigationDestination: String, CaseIterable, Identifiable {
         case .logs: "text.alignleft"
         case .terminal: "terminal"
         case .settings: "gearshape"
+        case .about: "info.circle"
         }
     }
 
@@ -126,7 +128,7 @@ enum NavigationDestination: String, CaseIterable, Identifiable {
             "Workspace"
         case .logs, .terminal:
             "Tools"
-        case .settings:
+        case .settings, .about:
             "Preferences"
         }
     }

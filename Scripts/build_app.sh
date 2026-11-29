@@ -28,3 +28,5 @@ xcrun actool "$ICON" \
 chmod +x "$APP/Contents/MacOS/AppleContainerUI"
 
 echo "$APP"
+
+echo "./Scripts/package_app.sh to package the app into a DMG."

@@ -37,6 +37,8 @@ struct AppRootView: View {
                             EmptyView()
                         case .settings:
                             SettingsView(runtime: runtime)
+                        case .about:
+                            AboutView()
                         }
                     }
                     .frame(maxHeight: .infinity)

@@ -1,4 +1,6 @@
 "Active" = "使用中";
+"About" = "關於";
+"Application information and credits." = "應用程式資訊與著作權。";
 "Actions" = "操作";
 "All Containers" = "所有容器";
 "Apple Container" = "Apple Container";
@@ -35,6 +37,7 @@
 "Create your first container to get started." = "建立第一個容器以開始使用。";
 "Create Volume" = "建立磁碟區";
 "Create Network" = "建立網路";
+"Copyright" = "版權";
 "Delete" = "刪除";
 "Delete Container" = "刪除容器";
 "Delete %@?" = "要刪除「%@」嗎？";
@@ -48,6 +51,7 @@
 "Export" = "匯出";
 "High Memory Limit" = "記憶體上限偏高";
 "High memory limit" = "高記憶體上限";
+"GitHub Page" = "GitHub 專案頁面";
 "Host Terminal" = "主機終端機";
 "Image" = "映像檔";
 "Image ID" = "映像檔 ID";
@@ -109,6 +113,20 @@
 "Runtime Unavailable" = "執行環境無法使用";
 "Runtime Connected" = "執行環境已連線";
 "Runtime utilization" = "執行環境使用量";
+"Updates" = "更新";
+"Software Updates" = "軟體更新";
+"Check for Updates" = "檢查更新";
+"Check for a newer GitHub release and download its DMG." = "檢查 GitHub 是否有更新版本，並下載 DMG 安裝檔。";
+"Checking for updates..." = "正在檢查更新...";
+"Downloading version %@..." = "正在下載版本 %@...";
+"Opening version %@ disk image..." = "正在開啟版本 %@ 的磁碟映像檔...";
+"You're up to date (version %@)." = "目前已是最新版本（%@）。";
+"No published releases are available yet." = "GitHub 尚未發布任何版本。";
+"The latest release has no DMG asset." = "最新發行版本沒有 DMG 安裝檔。";
+"Version %@ was downloaded to Downloads as %@ and opened. Drag the app to Applications to install." = "已將版本 %@ 下載至 Downloads（%@）並開啟。請將 App 拖至 Applications 資料夾以完成安裝。";
+"Version %@ was downloaded to Downloads as %@, but macOS could not open it automatically." = "已將版本 %@ 下載至 Downloads（%@），但 macOS 無法自動開啟。";
+"Open Downloaded Disk Image" = "開啟已下載的磁碟映像檔";
+"Update check failed: %@" = "檢查更新失敗：%@";
 "Running" = "執行中";
 "Save" = "儲存";
 "Search containers" = "搜尋容器";
@@ -144,6 +162,7 @@
 "Workspace" = "工作區";
 "Your recent environments" = "最近使用的環境";
 "%lld events" = "%lld 個事件";
+"Version %@" = "版本 %@";
 "%lld of %lld containers running" = "%lld / %lld 個容器執行中";
 "%lld stopped" = "%lld 個已停止";
 "%@ created" = "已建立 %@";

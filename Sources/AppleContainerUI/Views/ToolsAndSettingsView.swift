@@ -245,7 +245,49 @@ struct TerminalTextView: View {
 
 struct SettingsView: View {
     @ObservedObject var runtime: ContainerRuntime
+    @StateObject private var updateService = AppUpdateService()
     @AppStorage("appLanguage") private var languageIdentifier = AppLanguage.system.rawValue
+
+    private var appLanguage: AppLanguage {
+        AppLanguage(rawValue: languageIdentifier) ?? .system
+    }
+
+    private var currentVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Unknown"
+    }
+
+    private var updateStatusMessage: String? {
+        switch updateService.state {
+        case .idle:
+            nil
+        case .checking:
+            appLanguage.localizedString("Checking for updates...")
+        case .downloading(let version):
+            appLanguage.localizedFormat("Downloading version %@...", version)
+        case .openingDiskImage(let version):
+            appLanguage.localizedFormat("Opening version %@ disk image...", version)
+        case .upToDate(let version):
+            appLanguage.localizedFormat("You're up to date (version %@).", version)
+        case .noRelease:
+            appLanguage.localizedString("No published releases are available yet.")
+        case .noDMG:
+            appLanguage.localizedString("The latest release has no DMG asset.")
+        case .openedDiskImage(let version, let filename):
+            appLanguage.localizedFormat(
+                "Version %@ was downloaded to Downloads as %@ and opened. Drag the app to Applications to install.",
+                version,
+                filename
+            )
+        case .needsMount(let version, let filename):
+            appLanguage.localizedFormat(
+                "Version %@ was downloaded to Downloads as %@, but macOS could not open it automatically.",
+                version,
+                filename
+            )
+        case .failed(let message):
+            appLanguage.localizedFormat("Update check failed: %@", message)
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -272,6 +314,46 @@ struct SettingsView: View {
                         .frame(width: 180)
                     )
                 )
+            }
+
+            SettingsPanel(title: "Updates") {
+                SettingRow(
+                    title: "Software Updates",
+                    subtitle: "Check for a newer GitHub release and download its DMG.",
+                    trailing: AnyView(
+                        Button("Check for Updates") {
+                            Task {
+                                await updateService.checkForUpdates(currentVersion: currentVersion)
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(updateService.state.isWorking)
+                    )
+                )
+
+                if let updateStatusMessage {
+                    HStack(alignment: .top, spacing: 9) {
+                        if updateService.state.isWorking {
+                            ProgressView()
+                                .controlSize(.small)
+                        }
+                        Text(updateStatusMessage)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.horizontal, 17)
+                    .padding(.vertical, 12)
+                }
+
+                if case .needsMount = updateService.state {
+                    Button("Open Downloaded Disk Image") {
+                        updateService.openDownloadedDiskImage()
+                    }
+                    .buttonStyle(.bordered)
+                    .padding(.horizontal, 17)
+                    .padding(.bottom, 14)
+                }
             }
         }
         .padding(.vertical, 28)

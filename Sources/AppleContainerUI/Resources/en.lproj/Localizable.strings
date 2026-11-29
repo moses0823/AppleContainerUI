@@ -1,4 +1,6 @@
 "Active" = "Active";
+"About" = "About";
+"Application information and credits." = "Application information and credits.";
 "Actions" = "Actions";
 "All Containers" = "All Containers";
 "Apple Container" = "Apple Container";
@@ -35,6 +37,7 @@
 "Create your first container to get started." = "Create your first container to get started.";
 "Create Volume" = "Create Volume";
 "Create Network" = "Create Network";
+"Copyright" = "Copyright";
 "Delete" = "Delete";
 "Delete Container" = "Delete Container";
 "Delete %@?" = "Delete %@?";
@@ -48,6 +51,7 @@
 "Export" = "Export";
 "High Memory Limit" = "High Memory Limit";
 "High memory limit" = "High memory limit";
+"GitHub Page" = "GitHub Page";
 "Host Terminal" = "Host Terminal";
 "Image" = "Image";
 "Image ID" = "Image ID";
@@ -109,6 +113,20 @@
 "Runtime Unavailable" = "Runtime Unavailable";
 "Runtime Connected" = "Runtime Connected";
 "Runtime utilization" = "Runtime utilization";
+"Updates" = "Updates";
+"Software Updates" = "Software Updates";
+"Check for Updates" = "Check for Updates";
+"Check for a newer GitHub release and download its DMG." = "Check for a newer GitHub release and download its DMG.";
+"Checking for updates..." = "Checking for updates...";
+"Downloading version %@..." = "Downloading version %@...";
+"Opening version %@ disk image..." = "Opening version %@ disk image...";
+"You're up to date (version %@)." = "You're up to date (version %@).";
+"No published releases are available yet." = "No published releases are available yet.";
+"The latest release has no DMG asset." = "The latest release has no DMG asset.";
+"Version %@ was downloaded to Downloads as %@ and opened. Drag the app to Applications to install." = "Version %@ was downloaded to Downloads as %@ and opened. Drag the app to Applications to install.";
+"Version %@ was downloaded to Downloads as %@, but macOS could not open it automatically." = "Version %@ was downloaded to Downloads as %@, but macOS could not open it automatically.";
+"Open Downloaded Disk Image" = "Open Downloaded Disk Image";
+"Update check failed: %@" = "Update check failed: %@";
 "Running" = "Running";
 "Save" = "Save";
 "Search containers" = "Search containers";
@@ -144,6 +162,7 @@
 "Workspace" = "Workspace";
 "Your recent environments" = "Your recent environments";
 "%lld events" = "%lld events";
+"Version %@" = "Version %@";
 "%lld of %lld containers running" = "%lld of %lld containers running";
 "%lld stopped" = "%lld stopped";
 "%@ created" = "%@ created";

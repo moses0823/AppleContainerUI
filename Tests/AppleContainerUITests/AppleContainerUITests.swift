@@ -25,17 +25,26 @@ import Testing
 
 @Test func navigationDestinationsHaveUniqueIDs() {
     let destinations = NavigationDestination.allCases
-    #expect(destinations.count == 8)
+    #expect(destinations.count == 9)
     #expect(Set(destinations.map(\.id)).count == destinations.count)
+}
+
+@Test func releaseVersionsCompareNumerically() {
+    #expect(ReleaseVersion.isNewer("v1.10.0", than: "1.9.9") == true)
+    #expect(ReleaseVersion.isNewer("v1.0.0", than: "1.0") == false)
+    #expect(ReleaseVersion.isNewer("latest", than: "1.0") == nil)
 }
 
 @Test func appLanguagesResolveLocalizedStrings() {
     #expect(AppLanguage.english.localizedString("Overview") == "Overview")
     #expect(AppLanguage.english.localizedString("Open ContainerUI") == "Open ContainerUI")
+    #expect(AppLanguage.traditionalChinese.localizedString("About") == "關於")
     #expect(AppLanguage.english.localizedString("Starting") == "Starting")
     #expect(AppLanguage.traditionalChinese.localizedString("Overview") == "總覽")
     #expect(AppLanguage.traditionalChinese.localizedString("Quit ContainerUI") == "結束 ContainerUI")
     #expect(AppLanguage.traditionalChinese.localizedString("Stopping") == "停止中")
+    #expect(AppLanguage.traditionalChinese.localizedString("Updates") == "更新")
+    #expect(AppLanguage.traditionalChinese.localizedFormat("Version %@", "1.0") == "版本 1.0")
     #expect(
         AppLanguage.traditionalChinese.localizedFormat(
             "CPU limit must be between 1 and %lld.",
